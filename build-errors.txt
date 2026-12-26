@@ -1,0 +1,48 @@
+Legado/SourceEngine.swift:58:86: error: cannot find 'e' in scope
+ 56 |     /// 关键词编码（按书源 charset，如 GBK 站点用 GBK 字节百分号编码）
+ 57 |     static func encodeKeyword(_ key: String, charset: String?) -> String {
+ 58 |         let encoding: String.Encoding = charset.flatMap { Self.encoding(forCharset: -e) } ?? .utf8
+    |                                                                                      `- error: cannot find 'e' in scope
+ 59 |         guard let data = key.data(using: encoding) else {
+ 60 |             return key.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? key
+
+Legado/SourceEngine.swift:58:57: error: contextual type for closure argument list expects 1 argument, which cannot be implicitly ignored
+ 56 |     /// 关键词编码（按书源 charset，如 GBK 站点用 GBK 字节百分号编码）
+ 57 |     static func encodeKeyword(_ key: String, charset: String?) -> String {
+ 58 |         let encoding: String.Encoding = charset.flatMap { Self.encoding(forCharset: -e) } ?? .utf8
+    |                                                         `- error: contextual type for closure argument list expects 1 argument, which cannot be implicitly ignored
+ 59 |         guard let data = key.data(using: encoding) else {
+ 60 |             return key.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? key
+
+Legado/SourceEngine.swift:58:85: error: cannot convert value of type 'Float16' to expected argument type 'String'
+ 56 |     /// 关键词编码（按书源 charset，如 GBK 站点用 GBK 字节百分号编码）
+ 57 |     static func encodeKeyword(_ key: String, charset: String?) -> String {
+ 58 |         let encoding: String.Encoding = charset.flatMap { Self.encoding(forCharset: -e) } ?? .utf8
+    |                                                                                     `- error: cannot convert value of type 'Float16' to expected argument type 'String'
+ 59 |         guard let data = key.data(using: encoding) else {
+ 60 |             return key.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? key
+
+Legado/SourceEngine.swift:303:95: error: cannot find 'e' in scope
+301 |         }
+302 |         if let body = spec.body, spec.method != "GET", spec.method != "HEAD" {
+303 |             let encoding: String.Encoding = spec.charset.flatMap { Self.encoding(forCharset: -e) } ?? .utf8
+    |                                                                                               `- error: cannot find 'e' in scope
+304 |             request.httpBody = body.data(using: encoding) ?? Data(body.utf8)
+305 |             if request.value(forHTTPHeaderField: "Content-Type") == nil {
+
+Legado/SourceEngine.swift:303:66: error: contextual type for closure argument list expects 1 argument, which cannot be implicitly ignored
+301 |         }
+302 |         if let body = spec.body, spec.method != "GET", spec.method != "HEAD" {
+303 |             let encoding: String.Encoding = spec.charset.flatMap { Self.encoding(forCharset: -e) } ?? .utf8
+    |                                                                  `- error: contextual type for closure argument list expects 1 argument, which cannot be implicitly ignored
+304 |             request.httpBody = body.data(using: encoding) ?? Data(body.utf8)
+305 |             if request.value(forHTTPHeaderField: "Content-Type") == nil {
+
+Legado/SourceEngine.swift:303:94: error: cannot convert value of type 'Float16' to expected argument type 'String'
+301 |         }
+302 |         if let body = spec.body, spec.method != "GET", spec.method != "HEAD" {
+303 |             let encoding: String.Encoding = spec.charset.flatMap { Self.encoding(forCharset: -e) } ?? .utf8
+    |                                                                                              `- error: cannot convert value of type 'Float16' to expected argument type 'String'
+304 |             request.httpBody = body.data(using: encoding) ?? Data(body.utf8)
+305 |             if request.value(forHTTPHeaderField: "Content-Type") == nil {
+typecheck exit=1
