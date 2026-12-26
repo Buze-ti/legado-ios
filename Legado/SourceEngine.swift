@@ -55,7 +55,7 @@ enum Net {
 
     /// 关键词编码（按书源 charset，如 GBK 站点用 GBK 字节百分号编码）
     static func encodeKeyword(_ key: String, charset: String?) -> String {
-        let encoding = charset.flatMap { encoding(forCharset: $0) } ?? .utf8
+        let encoding: String.Encoding = charset.flatMap { encoding(forCharset: $0) } ?? .utf8
         guard let data = key.data(using: encoding) else {
             return key.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? key
         }
@@ -300,7 +300,7 @@ enum Net {
             request.setValue(v, forHTTPHeaderField: k)
         }
         if let body = spec.body, spec.method != "GET", spec.method != "HEAD" {
-            let encoding = spec.charset.flatMap { encoding(forCharset: $0) } ?? .utf8
+            let encoding: String.Encoding = spec.charset.flatMap { encoding(forCharset: $0) } ?? .utf8
             request.httpBody = body.data(using: encoding) ?? Data(body.utf8)
             if request.value(forHTTPHeaderField: "Content-Type") == nil {
                 if body.trimmingCharacters(in: .whitespaces).hasPrefix("{") {
