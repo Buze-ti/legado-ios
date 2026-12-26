@@ -142,8 +142,13 @@ struct BookshelfView: View {
                     .accessibilityLabel("书架选项")
                 }
             }
-            .navigationDestination(item: $detailBook) { book in
-                BookDetailView(book: book)
+            .navigationDestination(isPresented: Binding(
+                get: { detailBook != nil },
+                set: { if !$0 { detailBook = nil } }
+            )) {
+                if let detailBook {
+                    BookDetailView(book: detailBook)
+                }
             }
             .sheet(isPresented: $showSearch) {
                 SearchView()
