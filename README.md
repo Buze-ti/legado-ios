@@ -77,3 +77,5 @@ jobs:
 
 - Bundle ID：`com.buzeti.legado`，显示名「阅读 Legado」，最低 iOS 16。
 - 本项目在 Linux 上编写并做静态检查，未经本地编译验证；首次云端编译如有报错，把 Actions 日志发回来修。
+
+<!-- build retry 2026-12-26 -->
