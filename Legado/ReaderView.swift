@@ -572,7 +572,7 @@ struct ReaderView: View {
             .navigationTitle("阅读设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("完成") { showSettings = false }
                 }
             }
@@ -752,7 +752,7 @@ struct ReaderScrollMetrics: Equatable {
 }
 
 struct ReaderScrollOffsetKey: PreferenceKey {
-    static var defaultValue = ReaderScrollMetrics()
+    static let defaultValue = ReaderScrollMetrics()
     static func reduce(value: inout ReaderScrollMetrics, nextValue: () -> ReaderScrollMetrics) {
         value = nextValue()
     }
@@ -819,10 +819,10 @@ struct ReaderTocSheet: View {
             .navigationTitle(bookName.isEmpty ? "目录" : bookName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button("关闭") { dismiss() }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button(reversed ? "正序" : "倒序") {
                         reversed.toggle()
                     }

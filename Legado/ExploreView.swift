@@ -48,7 +48,7 @@ struct ExploreView: View {
             .background(MD3Color.surface)
             .navigationTitle("发现")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         showSearch = true
                     } label: {

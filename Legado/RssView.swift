@@ -252,7 +252,7 @@ struct RssView: View {
             .background(MD3Color.surface)
             .navigationTitle("订阅")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         showAddSheet = true
                     } label: {
@@ -347,10 +347,10 @@ struct RssAddSourceSheet: View {
             .navigationTitle("添加订阅源")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button("取消") { dismiss() }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("添加") {
                         let displayName = name.trimmingCharacters(in: .whitespaces)
                         onAdd(displayName.isEmpty
@@ -445,7 +445,7 @@ struct RssArticleListView: View {
         .navigationTitle(source.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
                     Task { await load() }
                 } label: {

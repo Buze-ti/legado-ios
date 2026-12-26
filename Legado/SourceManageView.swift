@@ -93,7 +93,7 @@ struct SourceManageView: View {
         .navigationTitle("书源管理")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .navigationBarTrailing) {
                 if isImporting {
                     ProgressView()
                 } else {
@@ -392,7 +392,7 @@ struct SourcePasteImportSheet: View {
             .navigationTitle("粘贴导入")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button("取消") { dismiss() }
                 }
             }
@@ -430,10 +430,10 @@ struct SourceLinkImportSheet: View {
             .navigationTitle("从链接导入")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button("取消") { dismiss() }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("导入") {
                         onImport(link)
                         dismiss()
@@ -480,10 +480,10 @@ struct SourceEditSheet: View {
             .navigationTitle("编辑书源")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button("取消") { dismiss() }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("保存") { save() }
                 }
             }
@@ -541,7 +541,7 @@ struct SourceTestResultSheet: View {
             .navigationTitle("测试搜索 · \(result.sourceName)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("完成") { dismiss() }
                 }
             }

@@ -114,7 +114,7 @@ struct BookshelfView: View {
             .background(MD3Color.surface)
             .navigationTitle("书架")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         showSearch = true
                     } label: {
@@ -122,7 +122,7 @@ struct BookshelfView: View {
                     }
                     .accessibilityLabel("搜索")
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
                         Picker("排序", selection: $sortOrderRaw) {
                             ForEach(ShelfSortOrder.allCases) { order in
