@@ -63,7 +63,7 @@ struct SearchView: View {
                         title: "没搜到「\(keyword)」",
                         message: failedSources.isEmpty
                             ? "换个关键词试试。"
-                            : "这些书源搜索失败：\(failedSources.joined(separator: "、"))"
+                            : "这些书源搜索失败：\n\(failedSources.joined(separator: "\n"))"
                     )
                     Spacer()
                 } else {
@@ -99,15 +99,26 @@ struct SearchView: View {
         searched = true
         results = []
         failedSources = []
-        // 串行逐个源搜，搜到一个就先展示，避免慢源拖住全部结果。
-        for source in enabledSources {
-            do {
-                let found = try await sourceStore.engine(for: source)
-                    .search(keyword: trimmed)
-                let known = Set(results.map { $0.id })
-                results.append(contentsOf: found.filter { !known.contains($0.id) })
-            } catch {
-                failedSources.append(source.bookSourceName)
+        // 并行搜所有已启用书源，慢源/死源不拖住其他源；失败原因直接显示。
+        await withTaskGroup(of: (String, [Book], String?).self) { group in
+            for source in enabledSources {
+                group.addTask {
+                    do {
+                        let found = try await sourceStore.engine(for: source)
+                            .search(keyword: trimmed)
+                        return (source.bookSourceName, found, nil)
+                    } catch {
+                        return (source.bookSourceName, [], error.localizedDescription)
+                    }
+                }
+            }
+            for await (name, found, failure) in group {
+                if let failure = failure {
+                    failedSources.append("\(name)：\(failure)")
+                } else {
+                    let known = Set(results.map { $0.id })
+                    results.append(contentsOf: found.filter { !known.contains($0.id) })
+                }
             }
         }
         isLoading = false

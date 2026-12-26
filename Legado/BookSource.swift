@@ -1734,19 +1734,25 @@ extension SourceEngine {
     func resolveUrl(_ urlString: String, base: String? = nil) -> String {
         let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return trimmed }
+        // 未编码的中文/空格会让 URL(string:) 返回 nil，统一百分号编码非 ASCII
+        func encodeNonASCII(_ text: String) -> String {
+            var allowed = CharacterSet.urlQueryAllowed
+            allowed.insert(charactersIn: "%")
+            return text.addingPercentEncoding(withAllowedCharacters: allowed) ?? text
+        }
         if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") || trimmed.hasPrefix("data:") {
-            return trimmed.replacingOccurrences(of: " ", with: "%20")
+            return encodeNonASCII(trimmed)
         }
         if trimmed.hasPrefix("//") {
             let scheme = (base ?? source.bookSourceUrl).hasPrefix("http://") ? "http:" : "https:"
-            return scheme + trimmed
+            return encodeNonASCII(scheme + trimmed)
         }
         let baseString = base ?? source.bookSourceUrl
         if let baseUrl = URL(string: baseString),
-           let resolved = URL(string: trimmed, relativeTo: baseUrl) {
+           let resolved = URL(string: encodeNonASCII(trimmed), relativeTo: baseUrl) {
             return resolved.absoluteString
         }
-        return trimmed
+        return encodeNonASCII(trimmed)
     }
 
     // MARK: 模板 {{...}}
@@ -1785,7 +1791,9 @@ extension SourceEngine {
 
     private func evalTemplateExpr(_ expr: String, root: Any?, key: String, page: Int) -> String {
         if expr == "key" {
-            return key.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? key
+            var allowed = CharacterSet.alphanumerics
+            allowed.insert(charactersIn: "-._~")
+            return key.addingPercentEncoding(withAllowedCharacters: allowed) ?? key
         }
         if expr == "page" { return String(page) }
         // {{$.a##正则##替换}} 形式
@@ -2408,8 +2416,12 @@ extension SourceEngine {
             let rules = source.rule("ruleSearch")
             let items = evalBookList(rules["bookList"] ?? "", root: root, baseUrl: url)
             let books = items.compactMap { makeBook(item: $0, rules: rules, baseUrl: url) }
-            if books.isEmpty && lastJSError.contains("暂不支持") {
-                throw EngineError.message(lastJSError)
+            if books.isEmpty {
+                if lastJSError.contains("暂不支持") {
+                    throw EngineError.message(lastJSError)
+                }
+                throw EngineError.message(
+                    "没搜到结果（HTTP \(response.statusCode)，响应 \(response.body.count) 字）")
             }
             return books
         }
@@ -3445,9 +3457,22 @@ enum HTMLRule {
                 })
             }
         } else if body.hasPrefix("tag.") {
-            let name = String(body.dropFirst(4)).lowercased()
+            // tag.h3 / tag.div.bg-light-secondary（标签+class 链）/ tag.div#id
+            let rest = String(body.dropFirst(4))
+            let name = rest.split(whereSeparator: { $0 == "." || $0 == "#" })
+                .first.map(String.init)?.lowercased() ?? ""
+            let classes = rest.split(separator: ".").dropFirst()
+                .map { String($0.split(separator: "#").first ?? "") }
+                .filter { !$0.isEmpty }
+            let idName = rest.split(separator: "#").dropFirst().first.map(String.init)
             for node in nodes {
-                matched.append(contentsOf: node.descendants().filter { name == "*" || $0.tag == name })
+                matched.append(contentsOf: node.descendants().filter { candidate in
+                    guard name == "*" || candidate.tag == name else { return false }
+                    if let idName = idName, candidate.attributes["id"] != idName { return false }
+                    let nodeClasses = (candidate.attributes["class"] ?? "")
+                        .split(whereSeparator: { $0.isWhitespace }).map(String.init)
+                    return classes.allSatisfy { nodeClasses.contains($0) }
+                })
             }
         } else if body.hasPrefix("text.") {
             let needle = String(body.dropFirst(5))

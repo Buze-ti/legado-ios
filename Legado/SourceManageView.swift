@@ -208,7 +208,13 @@ struct UrlImportView: View {
     }
 
     private func importFromUrl() async {
-        let trimmed = urlText.trimmingCharacters(in: .whitespaces)
+        var trimmed = urlText.trimmingCharacters(in: .whitespaces)
+        // legado://import/bookSource?src=<url> 形式
+        if trimmed.hasPrefix("legado://"),
+           let components = URLComponents(string: trimmed),
+           let src = components.queryItems?.first(where: { $0.name == "src" })?.value {
+            trimmed = src
+        }
         guard let url = URL(string: trimmed) else {
             message = "链接无效"
             dismiss()
@@ -217,7 +223,33 @@ struct UrlImportView: View {
         isLoading = true
         do {
             let (data, _) = try await URLSession.shared.data(from: url)
-            let count = try sourceStore.importSources(from: data)
+            var count = (try? sourceStore.importSources(from: data)) ?? 0
+            if count == 0, let html = String(data: data, encoding: .utf8) {
+                // yck2027 等书源站的网页链接：从页面里找 JSON 书源链接再下载
+                let patterns = [
+                    #"https?://[^\s"'<>]+/yuedu/shuyuan/json/id/\d+\.json"#,
+                    #"https?://[^\s"'<>]+\.json(?:\?[^\s"'<>]*)?"#
+                ]
+                var candidates: [String] = []
+                for pattern in patterns {
+                    if let regex = try? NSRegularExpression(pattern: pattern) {
+                        for match in regex.matches(
+                            in: html, range: NSRange(html.startIndex..., in: html)) {
+                            if let range = Range(match.range, in: html) {
+                                candidates.append(String(html[range]))
+                            }
+                        }
+                    }
+                    if !candidates.isEmpty { break }
+                }
+                for candidate in Array(Set(candidates)).prefix(20) {
+                    guard let candidateUrl = URL(string: candidate) else { continue }
+                    if let (jsonData, _) = try? await URLSession.shared.data(from: candidateUrl),
+                       let imported = try? sourceStore.importSources(from: jsonData) {
+                        count += imported
+                    }
+                }
+            }
             message = count > 0 ? "成功导入 \(count) 个书源" : "导入失败：链接内容不是书源 JSON"
         } catch {
             message = "导入失败：\(error.localizedDescription)"
@@ -264,6 +296,18 @@ struct SourceDetailView: View {
                         }
                     }
                 }
+                Button {
+                    Task { await testSearch() }
+                } label: {
+                    HStack {
+                        Text("测试搜索「斗罗大陆」")
+                        if isRunningAction {
+                            Spacer()
+                            ProgressView()
+                        }
+                    }
+                }
+                .disabled(isRunningAction)
             }
 
             let fields = sourceStore.loginFields(for: currentSource)
@@ -342,6 +386,18 @@ struct SourceDetailView: View {
     private func saveLoginInfo() {
         sourceStore.loginInfo[source.bookSourceUrl] = loginValues
         sourceStore.engine(for: currentSource).invalidateHeaders()
+    }
+
+    private func testSearch() async {
+        isRunningAction = true
+        do {
+            let books = try await sourceStore.engine(for: currentSource)
+                .search(keyword: "斗罗大陆")
+            actionMessage = "搜索成功：\(books.count) 本，第一本《\(books.first?.title ?? "")》"
+        } catch {
+            actionMessage = "搜索失败：\(error.localizedDescription)"
+        }
+        isRunningAction = false
     }
 
     private func runAction(_ field: LoginField) async {

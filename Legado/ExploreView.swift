@@ -6,7 +6,12 @@ struct ExploreView: View {
     @State private var showSearch = false
 
     private var exploreSources: [LegadoSource] {
-        sourceStore.sources.filter { $0.enabled && $0.enabledExplore }
+        // yck2027 很多源 enabledExplore=false 但带 exploreUrl，
+        // 只按 enabledExplore 过滤会让发现页空无一物。
+        sourceStore.sources.filter {
+            $0.enabled && ($0.enabledExplore
+                || !$0.exploreUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
     }
 
     var body: some View {
