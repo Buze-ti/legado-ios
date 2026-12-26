@@ -1,99 +1,106 @@
 import SwiftUI
-import WebKit
 
-/// 底部四 tab，照安卓 Legado：书架 / 发现 / 订阅 / 我的。
+enum AppTab: String, CaseIterable, Identifiable {
+    case shelf
+    case explore
+    case rss
+    case profile
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .shelf: return "书架"
+        case .explore: return "发现"
+        case .rss: return "订阅"
+        case .profile: return "我的"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .shelf: return "books.vertical"
+        case .explore: return "safari"
+        case .rss: return "dot.radiowaves.up.forward"
+        case .profile: return "person"
+        }
+    }
+
+    var selectedSystemImage: String {
+        switch self {
+        case .shelf: return "books.vertical.fill"
+        case .explore: return "safari.fill"
+        case .rss: return "dot.radiowaves.up.forward"
+        case .profile: return "person.fill"
+        }
+    }
+}
+
+/// MD3 风格底部导航：surfaceContainer 底色 + 选中项 primaryContainer 药丸指示器。
+/// 四个 tab 的视图常驻层级（只切透明度），各自的 NavigationStack 状态不丢。
 struct ContentView: View {
-    @State private var selectedTab = 0
-    @State private var browserUrl: String?
-    @State private var toastMessage: String?
+    @State private var selectedTab: AppTab = .shelf
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            BookshelfView()
-                .tabItem { Label("书架", systemImage: "books.vertical") }
-                .tag(0)
-            ExploreView()
-                .tabItem { Label("发现", systemImage: "safari") }
-                .tag(1)
-            RssView()
-                .tabItem { Label("订阅", systemImage: "dot.radiowaves.up.forward") }
-                .tag(2)
-            ProfileView()
-                .tabItem { Label("我的", systemImage: "person.circle") }
-                .tag(3)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .sourceOpenBrowser)) { note in
-            if let url = note.object as? String, !url.isEmpty {
-                browserUrl = url
+        VStack(spacing: 0) {
+            ZStack {
+                BookshelfView(selectedTab: $selectedTab)
+                    .opacity(selectedTab == .shelf ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .shelf)
+                ExploreView(selectedTab: $selectedTab)
+                    .opacity(selectedTab == .explore ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .explore)
+                RssView()
+                    .opacity(selectedTab == .rss ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .rss)
+                ProfileView()
+                    .opacity(selectedTab == .profile ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .profile)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            bottomBar
         }
-        .onReceive(NotificationCenter.default.publisher(for: .sourceToast)) { note in
-            if let text = note.object as? String, !text.isEmpty {
-                toastMessage = text
-            }
-        }
-        .sheet(isPresented: Binding(
-            get: { browserUrl != nil },
-            set: { if !$0 { browserUrl = nil } }
-        )) {
-            if let url = browserUrl {
-                SourceBrowserView(urlString: url)
-            }
-        }
-        .alert("提示", isPresented: Binding(
-            get: { toastMessage != nil },
-            set: { if !$0 { toastMessage = nil } }
-        )) {
-            Button("好", role: .cancel) { toastMessage = nil }
-        } message: {
-            Text(toastMessage ?? "")
-        }
+        .background(MD3Color.surface)
     }
-}
 
-/// 书源网页登录浏览器：关闭时把 WebView cookie 同步进 URLSession 的 cookie jar，
-/// 这样引擎后续请求能带上登录态。
-struct SourceBrowserView: View {
-    let urlString: String
-    var title: String = "网页登录"
-    @Environment(\.dismiss) var dismiss
-
-    var body: some View {
-        NavigationStack {
-            SourceWebView(urlString: urlString)
-                .ignoresSafeArea(edges: .bottom)
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("完成") {
-                            syncCookies()
-                            dismiss()
-                        }
-                    }
+    private var bottomBar: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 0) {
+                ForEach(AppTab.allCases) { tab in
+                    tabButton(tab)
                 }
-        }
-    }
-
-    private func syncCookies() {
-        WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cookies in
-            for cookie in cookies {
-                HTTPCookieStorage.shared.setCookie(cookie)
             }
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
         }
-    }
-}
-
-struct SourceWebView: UIViewRepresentable {
-    let urlString: String
-
-    func makeUIView(context: Context) -> WKWebView {
-        let webView = WKWebView()
-        if let url = URL(string: urlString) {
-            webView.load(URLRequest(url: url))
-        }
-        return webView
+        .background(MD3Color.surfaceContainer.ignoresSafeArea(edges: .bottom))
     }
 
-    func updateUIView(_ webView: WKWebView, context: Context) {}
+    private func tabButton(_ tab: AppTab) -> some View {
+        let selected = selectedTab == tab
+        return Button {
+            selectedTab = tab
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: selected ? tab.selectedSystemImage : tab.systemImage)
+                    .font(.system(size: 20, weight: selected ? .semibold : .regular))
+                    .frame(width: 56, height: 30)
+                    .background(
+                        selected ? MD3Color.primaryContainer : Color.clear,
+                        in: Capsule()
+                    )
+                Text(tab.title)
+                    .font(.caption2.weight(selected ? .semibold : .regular))
+            }
+            .foregroundStyle(selected ? MD3Color.primary : MD3Color.onSurfaceVariant)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tab.title)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
 }

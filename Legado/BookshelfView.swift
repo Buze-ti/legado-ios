@@ -1,218 +1,299 @@
 import SwiftUI
 
-/// 书架：照安卓 Legado 的列表样式——封面 + 书名 + 作者 + 最新章节 + 未读数。
-/// 点书直接进阅读器（目录已缓存时），长按看详情/删除。
 struct BookshelfView: View {
-    @EnvironmentObject var store: LibraryStore
-    @EnvironmentObject var sourceStore: SourceStore
-    @State private var showSearch = false
-    @State private var sortMode: SortMode = .lastRead
-    @State private var isRefreshing = false
-    @State private var notice = ""
+    @Binding var selectedTab: AppTab
 
-    enum SortMode: String, CaseIterable {
-        case lastRead = "最近阅读"
-        case added = "加入时间"
-        case title = "书名"
+    @EnvironmentObject private var libraryStore: LibraryStore
+
+    @AppStorage("shelfGridLayout") private var gridLayout = false
+    @AppStorage("shelfSortOrder") private var sortOrderRaw = ShelfSortOrder.lastRead.rawValue
+
+    /// nil = 全部；"" = 未分组；其余为分组名。
+    @State private var groupFilter: String? = nil
+    @State private var showSearch = false
+    @State private var detailBook: Book? = nil
+    @State private var pendingDelete: ShelfBook? = nil
+
+    enum ShelfSortOrder: String, CaseIterable, Identifiable {
+        case lastRead
+        case addedAt
+        case name
+        case unread
+
+        var id: String { rawValue }
+
+        var label: String {
+            switch self {
+            case .lastRead: return "最近阅读"
+            case .addedAt: return "加入时间"
+            case .name: return "书名"
+            case .unread: return "未读优先"
+            }
+        }
     }
 
-    private var sortedBooks: [Book] {
-        switch sortMode {
+    private var sortOrder: ShelfSortOrder {
+        ShelfSortOrder(rawValue: sortOrderRaw) ?? .lastRead
+    }
+
+    private var groupNames: [String] {
+        let names = libraryStore.shelf.compactMap { $0.group }
+            .filter { !$0.isEmpty }
+        return Array(Set(names)).sorted()
+    }
+
+    private var hasUngrouped: Bool {
+        libraryStore.shelf.contains { ($0.group ?? "").isEmpty }
+    }
+
+    private var visibleBooks: [ShelfBook] {
+        var books = libraryStore.shelf
+        if let groupFilter {
+            if groupFilter.isEmpty {
+                books = books.filter { ($0.group ?? "").isEmpty }
+            } else {
+                books = books.filter { $0.group == groupFilter }
+            }
+        }
+        switch sortOrder {
         case .lastRead:
-            return store.shelfBooks.sorted {
+            books.sort {
                 ($0.lastReadAt ?? $0.addedAt) > ($1.lastReadAt ?? $1.addedAt)
             }
-        case .added:
-            return store.shelfBooks.sorted { $0.addedAt > $1.addedAt }
-        case .title:
-            return store.shelfBooks.sorted { $0.title < $1.title }
+        case .addedAt:
+            books.sort { $0.addedAt > $1.addedAt }
+        case .name:
+            books.sort { $0.book.name.localizedCompare($1.book.name) == .orderedAscending }
+        case .unread:
+            books.sort {
+                if $0.unreadCount != $1.unreadCount { return $0.unreadCount > $1.unreadCount }
+                return ($0.lastReadAt ?? $0.addedAt) > ($1.lastReadAt ?? $1.addedAt)
+            }
         }
+        return books
     }
 
     var body: some View {
         NavigationStack {
             Group {
-                if store.shelfBooks.isEmpty {
+                if libraryStore.shelf.isEmpty {
                     ScrollView {
-                        EmptyStateView(
-                            icon: "books.vertical",
-                            title: "书架是空的",
-                            message: "先到「我的 → 书源管理」导入书源，\n再从发现或搜索里找书加入书架。"
+                        MD3EmptyState(
+                            systemImage: "books.vertical",
+                            title: "书架还是空的",
+                            message: "去发现页逛逛，或搜索想看的书加入书架。",
+                            primaryTitle: "去发现",
+                            primaryAction: { selectedTab = .explore },
+                            secondaryTitle: "搜索书籍",
+                            secondaryAction: { showSearch = true }
                         )
                     }
                 } else {
-                    List {
-                        ForEach(sortedBooks) { book in
-                            NavigationLink(destination: destination(for: book)) {
-                                shelfRow(book)
+                    ScrollView {
+                        LazyVStack(spacing: 12) {
+                            if !groupNames.isEmpty {
+                                groupFilterBar
                             }
-                            .contextMenu {
-                                NavigationLink(destination: BookDetailView(book: book)) {
-                                    Label("书籍详情", systemImage: "info.circle")
-                                }
-                                Button(role: .destructive) {
-                                    store.removeFromShelf(id: book.id)
-                                } label: {
-                                    Label("移出书架", systemImage: "trash")
-                                }
-                            }
-                            .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) {
-                                    store.removeFromShelf(id: book.id)
-                                } label: {
-                                    Label("删除", systemImage: "trash")
-                                }
+                            if visibleBooks.isEmpty {
+                                MD3EmptyState(
+                                    systemImage: "folder",
+                                    title: "这个分组里没有书",
+                                    message: "换个分组看看，或把书移到这个分组。"
+                                )
+                            } else if gridLayout {
+                                gridContent
+                            } else {
+                                listContent
                             }
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
                     }
-                    .listStyle(.plain)
                 }
             }
-            .background(Theme.pageBackground)
+            .background(MD3Color.surface)
             .navigationTitle("书架")
             .toolbar {
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showSearch = true
                     } label: {
                         Image(systemName: "magnifyingglass")
                     }
+                    .accessibilityLabel("搜索")
                 }
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Picker("排序", selection: $sortMode) {
-                            ForEach(SortMode.allCases, id: \.self) { mode in
-                                Text(mode.rawValue).tag(mode)
+                        Picker("排序", selection: $sortOrderRaw) {
+                            ForEach(ShelfSortOrder.allCases) { order in
+                                Text(order.label).tag(order.rawValue)
                             }
                         }
                         Divider()
                         Button {
-                            Task { await refreshAll() }
+                            gridLayout.toggle()
                         } label: {
-                            Label("刷新全部目录", systemImage: "arrow.clockwise")
+                            Label(gridLayout ? "列表布局" : "网格布局",
+                                  systemImage: gridLayout ? "list.bullet" : "square.grid.2x2")
                         }
-                        .disabled(store.shelfBooks.isEmpty || isRefreshing)
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
+                    .accessibilityLabel("书架选项")
                 }
+            }
+            .navigationDestination(item: $detailBook) { book in
+                BookDetailView(book: book)
             }
             .sheet(isPresented: $showSearch) {
                 SearchView()
-                    .environmentObject(sourceStore)
-                    .environmentObject(store)
             }
-            .alert("提示", isPresented: Binding(
-                get: { !notice.isEmpty },
-                set: { if !$0 { notice = "" } }
-            )) {
-                Button("好", role: .cancel) { notice = "" }
-            } message: {
-                Text(notice)
-            }
-            .overlay {
-                if isRefreshing {
-                    ProgressView("刷新目录中…")
-                        .padding()
-                        .background(Theme.cardBackground)
-                        .cornerRadius(12)
-                        .shadow(radius: 8)
+            .alert("移出书架", isPresented: deleteAlertBinding) {
+                Button("取消", role: .cancel) { pendingDelete = nil }
+                Button("移出", role: .destructive) {
+                    if let pendingDelete {
+                        libraryStore.remove(bookId: pendingDelete.book.id)
+                    }
+                    pendingDelete = nil
                 }
+            } message: {
+                Text("确定把《\(pendingDelete?.book.name ?? "")》移出书架吗？阅读进度会一并删除。")
             }
         }
+    }
+
+    private var deleteAlertBinding: Binding<Bool> {
+        Binding(
+            get: { pendingDelete != nil },
+            set: { if !$0 { pendingDelete = nil } }
+        )
+    }
+
+    // MARK: - 分组筛选
+
+    private var groupFilterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                MD3Chip(title: "全部", selected: groupFilter == nil) {
+                    groupFilter = nil
+                }
+                ForEach(groupNames, id: \.self) { name in
+                    MD3Chip(title: name, selected: groupFilter == name) {
+                        groupFilter = name
+                    }
+                }
+                if hasUngrouped {
+                    MD3Chip(title: "未分组", selected: groupFilter == "") {
+                        groupFilter = ""
+                    }
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    // MARK: - 列表 / 网格
+
+    private var listContent: some View {
+        ForEach(visibleBooks) { shelfBook in
+            NavigationLink {
+                destination(for: shelfBook)
+            } label: {
+                VStack(alignment: .leading, spacing: 10) {
+                    MD3BookRow(book: shelfBook.book,
+                               lines: rowLines(for: shelfBook),
+                               badge: shelfBook.unreadCount)
+                    if shelfBook.readProgress > 0 {
+                        MD3ProgressBar(value: shelfBook.readProgress)
+                    }
+                }
+                .md3Card()
+            }
+            .buttonStyle(.plain)
+            .contextMenu { contextMenuItems(for: shelfBook) }
+        }
+    }
+
+    private var gridContent: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 16)],
+                  spacing: 20) {
+            ForEach(visibleBooks) { shelfBook in
+                NavigationLink {
+                    destination(for: shelfBook)
+                } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ZStack(alignment: .topTrailing) {
+                            CoverImage(urlString: shelfBook.book.coverUrl,
+                                       title: shelfBook.book.name,
+                                       width: 96, height: 134)
+                            UnreadBadge(count: shelfBook.unreadCount)
+                                .offset(x: 6, y: -6)
+                        }
+                        Text(shelfBook.book.name)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(MD3Color.onSurface)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        if shelfBook.unreadCount > 0 {
+                            Text("\(shelfBook.unreadCount) 章未读")
+                                .font(.caption)
+                                .foregroundStyle(MD3Color.onSurfaceVariant)
+                        }
+                    }
+                    .frame(width: 96, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .contextMenu { contextMenuItems(for: shelfBook) }
+            }
+        }
+        .padding(.top, 4)
     }
 
     @ViewBuilder
-    private func destination(for book: Book) -> some View {
-        if book.chapters.isEmpty {
-            BookDetailView(book: book)
+    private func contextMenuItems(for shelfBook: ShelfBook) -> some View {
+        Button {
+            detailBook = shelfBook.book
+        } label: {
+            Label("查看详情", systemImage: "info.circle")
+        }
+        Button(role: .destructive) {
+            pendingDelete = shelfBook
+        } label: {
+            Label("移出书架", systemImage: "trash")
+        }
+    }
+
+    /// 有目录直接进阅读器续读；目录为空先去详情页拉目录。
+    @ViewBuilder
+    private func destination(for shelfBook: ShelfBook) -> some View {
+        if shelfBook.chapters.isEmpty {
+            BookDetailView(book: shelfBook.book)
         } else {
-            ReaderView(
-                book: book,
-                chapterIndex: min(book.lastReadChapterIndex,
-                                   max(book.chapters.count - 1, 0))
-            )
+            ReaderView(book: shelfBook.book,
+                       chapters: shelfBook.chapters,
+                       initialIndex: shelfBook.readChapterIndex)
         }
     }
 
-    private func unreadCount(_ book: Book) -> Int {
-        guard !book.chapters.isEmpty else { return 0 }
-        return max(book.chapters.count - 1 - book.lastReadChapterIndex, 0)
-    }
-
-    private func shelfRow(_ book: Book) -> some View {
-        HStack(spacing: 12) {
-            BookCoverView(book: book, width: 52)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(book.title)
-                    .font(.headline)
-                    .lineLimit(1)
-                if !book.author.isEmpty {
-                    Text(book.author)
-                        .font(.caption)
-                        .foregroundColor(Theme.secondaryText)
-                        .lineLimit(1)
-                }
-                if !book.lastChapterTitle.isEmpty {
-                    Text("最新：\(book.lastChapterTitle)")
-                        .font(.caption)
-                        .foregroundColor(Theme.secondaryText)
-                        .lineLimit(1)
-                } else if !book.chapters.isEmpty {
-                    Text("共 \(book.chapters.count) 章")
-                        .font(.caption)
-                        .foregroundColor(Theme.secondaryText)
-                }
-                if book.progress > 0 {
-                    ProgressView(value: min(book.progress, 1))
-                        .tint(Theme.accent)
-                }
-            }
-            Spacer()
-            let unread = unreadCount(book)
-            if unread > 0 {
-                Text("\(unread)")
-                    .font(.caption2.bold())
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(Theme.accent)
-                    .cornerRadius(9)
-            }
+    private func rowLines(for shelfBook: ShelfBook) -> [String] {
+        var lines: [String] = []
+        let latest = shelfBook.lastChapterTitle ?? shelfBook.book.lastChapter
+        if !latest.isEmpty {
+            lines.append("最新：\(latest)")
         }
-        .padding(.vertical, 4)
-    }
-
-    /// 逐本刷新目录（Legado 书架下拉刷新的等价操作，第一版串行跑）。
-    private func refreshAll() async {
-        isRefreshing = true
-        var updated = 0
-        var failed = 0
-        for book in store.shelfBooks {
-            guard let source = sourceStore.sources.first(where: {
-                $0.bookSourceUrl == book.sourceUrl
-            }) else {
-                failed += 1
-                continue
+        if !shelfBook.chapters.isEmpty {
+            let current = min(shelfBook.readChapterIndex + 1, shelfBook.chapters.count)
+            var progress = "读到第 \(current) / \(shelfBook.chapters.count) 章"
+            if shelfBook.unreadCount > 0 {
+                progress += " · \(shelfBook.unreadCount) 章未读"
             }
-            do {
-                let detail = try await sourceStore.engine(for: source)
-                    .fetchBookDetail(book)
-                var merged = detail
-                merged.progress = book.progress
-                merged.lastReadChapterIndex = book.lastReadChapterIndex
-                merged.lastReadAt = book.lastReadAt
-                merged.addedAt = book.addedAt
-                merged.inShelf = true
-                store.update(merged)
-                updated += 1
-            } catch {
-                failed += 1
-            }
+            lines.append(progress)
+        } else if shelfBook.unreadCount > 0 {
+            lines.append("\(shelfBook.unreadCount) 章未读")
         }
-        isRefreshing = false
-        notice = failed == 0
-            ? "已刷新 \(updated) 本书的目录"
-            : "刷新完成：成功 \(updated) 本，失败 \(failed) 本"
+        if let lastReadAt = shelfBook.lastReadAt {
+            lines.append("上次阅读 \(MD3Format.dateTime(lastReadAt))")
+        }
+        return lines
     }
 }
