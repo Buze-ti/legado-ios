@@ -20,20 +20,20 @@ enum EngineError: LocalizedError {
 enum FlexDecode {
     static func string(_ container: KeyedDecodingContainer<AnyCodingKey>, _ key: String) -> String? {
         let k = AnyCodingKey(key)
-        if let s = try? container.decodeIfPresent(String.self, forKey: k), let s = s {
+        if let s = try? container.decodeIfPresent(String.self, forKey: k) {
             return s
         }
-        if let i = try? container.decodeIfPresent(Int.self, forKey: k), let i = i {
+        if let i = try? container.decodeIfPresent(Int.self, forKey: k) {
             return String(i)
         }
-        if let d = try? container.decodeIfPresent(Double.self, forKey: k), let d = d {
+        if let d = try? container.decodeIfPresent(Double.self, forKey: k) {
             return d == d.rounded() ? String(Int(d)) : String(d)
         }
-        if let b = try? container.decodeIfPresent(Bool.self, forKey: k), let b = b {
+        if let b = try? container.decodeIfPresent(Bool.self, forKey: k) {
             return b ? "true" : "false"
         }
         // 数组 / 对象：重新序列化成 JSON 字符串保留（如 loginUi、header）
-        if let any = try? container.decodeIfPresent(JSONValue.self, forKey: k), let any = any {
+        if let any = try? container.decodeIfPresent(JSONValue.self, forKey: k) {
             if let data = try? JSONSerialization.data(withJSONObject: any.rawObject),
                let s = String(data: data, encoding: .utf8) {
                 return s
@@ -44,16 +44,16 @@ enum FlexDecode {
 
     static func int(_ container: KeyedDecodingContainer<AnyCodingKey>, _ key: String) -> Int? {
         let k = AnyCodingKey(key)
-        if let i = try? container.decodeIfPresent(Int.self, forKey: k), let i = i {
+        if let i = try? container.decodeIfPresent(Int.self, forKey: k) {
             return i
         }
-        if let d = try? container.decodeIfPresent(Double.self, forKey: k), let d = d {
+        if let d = try? container.decodeIfPresent(Double.self, forKey: k) {
             return Int(d)
         }
-        if let s = try? container.decodeIfPresent(String.self, forKey: k), let s = s {
+        if let s = try? container.decodeIfPresent(String.self, forKey: k) {
             return Int(s.trimmingCharacters(in: .whitespaces))
         }
-        if let b = try? container.decodeIfPresent(Bool.self, forKey: k), let b = b {
+        if let b = try? container.decodeIfPresent(Bool.self, forKey: k) {
             return b ? 1 : 0
         }
         return nil
@@ -61,13 +61,13 @@ enum FlexDecode {
 
     static func bool(_ container: KeyedDecodingContainer<AnyCodingKey>, _ key: String) -> Bool? {
         let k = AnyCodingKey(key)
-        if let b = try? container.decodeIfPresent(Bool.self, forKey: k), let b = b {
+        if let b = try? container.decodeIfPresent(Bool.self, forKey: k) {
             return b
         }
-        if let i = try? container.decodeIfPresent(Int.self, forKey: k), let i = i {
+        if let i = try? container.decodeIfPresent(Int.self, forKey: k) {
             return i != 0
         }
-        if let s = try? container.decodeIfPresent(String.self, forKey: k), let s = s {
+        if let s = try? container.decodeIfPresent(String.self, forKey: k) {
             let v = s.trimmingCharacters(in: .whitespaces).lowercased()
             if v == "true" || v == "1" || v == "yes" { return true }
             if v == "false" || v == "0" || v == "no" || v.isEmpty { return false }
